@@ -10,7 +10,6 @@ import gspread
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-import streamlit.components.v1 as components
 import yfinance as yf
 
 TROY_OZ_G = 31.1034768  # 1トロイオンス = 31.1035 g
@@ -260,14 +259,14 @@ def reset_date(key: str) -> None:
 @st.dialog("日付を選び直してください")
 def date_dialog(key: str, msg: str) -> None:
     st.write(msg)
-    if st.button("OK", type="primary", use_container_width=True, on_click=reset_date, args=(key,)):
+    if st.button("OK", type="primary", width="stretch", on_click=reset_date, args=(key,)):
         st.rerun()
 
 
 @st.dialog("合言葉が短すぎます")
 def word_dialog(msg: str) -> None:
     st.write(msg)
-    if st.button("OK", type="primary", use_container_width=True):
+    if st.button("OK", type="primary", width="stretch"):
         st.rerun()
 
 
@@ -532,8 +531,8 @@ def login_screen() -> None:
     st.caption(f"{WORD_MIN_LEN}文字以上．全角・半角，大文字・小文字，空白は区別しません．")
     st.text_input("合言葉", key="login_word", type="password")
     c1, c2 = st.columns(2)
-    c1.button("開く", type="primary", use_container_width=True, on_click=open_word)
-    c2.button("新規登録", use_container_width=True, on_click=start_word)
+    c1.button("開く", type="primary", width="stretch", on_click=open_word)
+    c2.button("新規登録", width="stretch", on_click=start_word)
     st.stop()
 
 
@@ -663,7 +662,7 @@ st.title("金の値段と損益")
 
 if st.session_state.get("show_onboarding"):
     st.success("ホーム画面に追加すると，次回からすぐに開けます．")
-    if st.button("閉じる", use_container_width=True):
+    if st.button("閉じる", width="stretch"):
         st.session_state["show_onboarding"] = False
         st.rerun()
 
@@ -692,7 +691,7 @@ with tab_mine:
     has_g, has_p = amounts_entered(g, p)
     if d_ok:
         show_preview(df, d, g, p)
-    st.button("追加", type="primary", use_container_width=True,
+    st.button("追加", type="primary", width="stretch",
               disabled=not (d_ok and (has_g or has_p)), on_click=add_record)
 
     records = st.session_state["buys"]
@@ -718,14 +717,14 @@ with tab_mine:
         # ---- 全部消す（確認つき） ----
         st.divider()
         if not st.session_state["confirm_clear"]:
-            if st.button("すべて削除", use_container_width=True):
+            if st.button("すべて削除", width="stretch"):
                 st.session_state["confirm_clear"] = True
                 st.rerun()
         else:
             st.warning("すべての記録を削除します．元に戻せません．")
             c1, c2 = st.columns(2)
-            c1.button("削除する", type="primary", use_container_width=True, on_click=clear_all)
-            if c2.button("キャンセル", use_container_width=True):
+            c1.button("削除する", type="primary", width="stretch", on_click=clear_all)
+            if c2.button("キャンセル", width="stretch"):
                 st.session_state["confirm_clear"] = False
                 st.rerun()
 
@@ -734,7 +733,7 @@ with tab_mine:
         s = buys.groupby("購入日")[["数量(g)", "取得額"]].sum()
         s = s.reindex(df.index.union(s.index), fill_value=0).cumsum().reindex(df.index)
         st.plotly_chart(value_chart(df, buys["購入日"].min(), s["数量(g)"], s["取得額"]),
-                        use_container_width=True, config=CHART_CONFIG)
+                        width="stretch", config=CHART_CONFIG)
     else:
         st.info("記録がありません．")
 
@@ -742,9 +741,9 @@ with tab_mine:
     with st.expander("合言葉"):
         st.caption("変更しても記録は引き継がれます．")
         st.text_input("新しい合言葉", key="new_word", type="password")
-        st.button("変更", use_container_width=True, on_click=change_word)
+        st.button("変更", width="stretch", on_click=change_word)
         st.divider()
-        st.button("別の合言葉で開く", use_container_width=True, on_click=logout)
+        st.button("別の合言葉で開く", width="stretch", on_click=logout)
 
     # ---- 記録の保存・読み込み（予備） ----
     with st.expander("バックアップ"):
@@ -753,7 +752,7 @@ with tab_mine:
             out = pd.DataFrame(records)[["date", "grams", "paid", "auto"]].rename(columns={
                 "date": "購入日", "grams": "数量(g)", "paid": "支払額(円)", "auto": "自動計算"})
             st.download_button("CSVで保存", out.to_csv(index=False).encode("utf-8-sig"),
-                               "gold_buys.csv", use_container_width=True)
+                               "gold_buys.csv", width="stretch")
         uploaded = st.file_uploader("CSVを読み込む", type="csv")
         if uploaded is not None and st.session_state.get("loaded_file") != (uploaded.name, uploaded.size):
             csv = pd.read_csv(uploaded)
@@ -800,7 +799,7 @@ with tab_sim:
     s_has_g, s_has_p = amounts_entered(sg, sp)
     if sd_ok:
         show_preview(df, sd, sg, sp)
-    st.button("計算", type="primary", use_container_width=True,
+    st.button("計算", type="primary", width="stretch",
               disabled=not (sd_ok and (s_has_g or s_has_p)), on_click=run_sim)
 
     sim = st.session_state.get("sim")
@@ -810,7 +809,7 @@ with tab_sim:
         nonce = st.session_state["sim_nonce"]
         date_str = fmt_date(sim["date"])
 
-        components.html(sim_effect_html(date_str, sim["grams"], sim_cost, sim_value, nonce), height=310)
+        st.iframe(sim_effect_html(date_str, sim["grams"], sim_cost, sim_value, nonce), height=310)
 
         # 新しく計算したときだけ，結果に合わせて画面全体の演出も出す
         if st.session_state.get("sim_fired") != nonce:
@@ -825,7 +824,7 @@ with tab_sim:
         grams_cum = pd.Series(sim["grams"], index=df.index).where(df.index >= sim_start, 0)
         cost_cum = pd.Series(sim_cost, index=df.index).where(df.index >= sim_start, 0)
         st.plotly_chart(value_chart(df, sim_start, grams_cum, cost_cum),
-                        use_container_width=True, config=CHART_CONFIG)
+                        width="stretch", config=CHART_CONFIG)
 
 # ----------------------------------------------------------------------
 # タブ3：値段の移り変わり
@@ -856,4 +855,4 @@ with tab_chart:
                 customdata=[fmt_g(v) for v in shown["数量(g)"]],
                 hovertemplate="買った日（%{customdata} g）<extra></extra>",
             ))
-    st.plotly_chart(style_chart(fig), use_container_width=True, config=CHART_CONFIG)
+    st.plotly_chart(style_chart(fig), width="stretch", config=CHART_CONFIG)
