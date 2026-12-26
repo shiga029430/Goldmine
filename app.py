@@ -209,9 +209,9 @@ def pl_color(v: float) -> str:
 
 
 def show_error(msg: str, e: Exception) -> None:
-    """利用者向けのやわらかい案内＋管理者向けの詳細"""
+    """エラーの要約＋詳細"""
     st.error(msg)
-    with st.expander("くわしい内容（管理者向け）"):
+    with st.expander("詳細"):
         st.exception(e)
 
 
@@ -257,14 +257,14 @@ def reset_date(key: str) -> None:
     st.session_state[key] = None
 
 
-@st.dialog("📅 日付を選び直してください")
+@st.dialog("日付を選び直してください")
 def date_dialog(key: str, msg: str) -> None:
     st.write(msg)
     if st.button("OK", type="primary", use_container_width=True, on_click=reset_date, args=(key,)):
         st.rerun()
 
 
-@st.dialog("🔑 合言葉を入れ直してください")
+@st.dialog("合言葉が短すぎます")
 def word_dialog(msg: str) -> None:
     st.write(msg)
     if st.button("OK", type="primary", use_container_width=True):
@@ -272,18 +272,17 @@ def word_dialog(msg: str) -> None:
 
 
 def check_date(d, key: str) -> bool:
-    """日付が計算できる範囲内か確認．範囲外ならやわらかいポップアップで案内する"""
+    """日付が計算できる範囲内か確認．範囲外ならポップアップを出す"""
     if d is None:
         return False
     if d < first_date:
-        msg = (f"金の値段のデータは **{fmt_date(first_date)}** からしかありません．\n\n"
-               f"それより後の日付を選んでください．")
+        msg = f"{fmt_date(first_date)}以降の日付を選んでください．"
     elif d > today:
-        msg = "まだ来ていない日付が選ばれています．\n\n今日か，それより前の日付を選んでください．"
+        msg = "未来の日付は選べません．"
     else:
         return True
 
-    st.info(f"この日付（{fmt_date(d)}）では計算できません．日付を選び直してください．")
+    st.info(f"{fmt_date(d)}は選べません．")
     warned_key = f"warned_{key}"
     if st.session_state.get(warned_key) != d and not _dialog_shown[0]:
         st.session_state[warned_key] = d
@@ -292,21 +291,18 @@ def check_date(d, key: str) -> bool:
     return False
 
 
-def show_preview(df: pd.DataFrame, d, g, p, verb: str) -> None:
+def show_preview(df: pd.DataFrame, d, g, p) -> None:
     """入力中に，相場と自動計算される値を表示"""
     has_g, has_p = amounts_entered(g, p)
     price = market_price(df, d)
     if has_g and has_p:
-        st.info(f"入力どおり {fmt_g(g)} g を {p:,.0f} 円（1gあたり {p / g:,.0f} 円）で{verb}．"
-                f"（この日の相場は1gあたり {price:,.0f} 円）")
+        st.caption(f"1gあたり {p / g:,.0f} 円（この日の相場 {price:,.0f} 円）")
     elif has_g:
-        st.info(f"この日の相場は1gあたり {price:,.0f} 円です．"
-                f"→ 金額は 約 {g * price:,.0f} 円 として{verb}．")
+        st.caption(f"この日の相場 {price:,.0f} 円/g → 約 {g * price:,.0f} 円")
     elif has_p:
-        st.info(f"この日の相場は1gあたり {price:,.0f} 円です．"
-                f"→ 量は 約 {fmt_g(p / price)} g として{verb}．")
+        st.caption(f"この日の相場 {price:,.0f} 円/g → 約 {fmt_g(p / price)} g")
     else:
-        st.caption(f"この日の相場は1gあたり {price:,.0f} 円です．量か金額を入れてください．")
+        st.caption(f"この日の相場 {price:,.0f} 円/g")
 
 
 def style_chart(fig: go.Figure) -> go.Figure:
@@ -343,25 +339,25 @@ def value_chart(df: pd.DataFrame, start: pd.Timestamp, grams_cum: pd.Series,
 # ======================================================================
 def hero_card(pl: float, pl_pct: float, cost: float, value: float, qty: float) -> str:
     if pl >= 0:
-        bg, icon, label = "linear-gradient(135deg,#15803d,#22c55e)", "📈", "もうけ"
+        bg = "linear-gradient(135deg,#15803d,#22c55e)"
     else:
-        bg, icon, label = "linear-gradient(135deg,#b91c1c,#f87171)", "📉", "損"
+        bg = "linear-gradient(135deg,#b91c1c,#f87171)"
     return f"""
 <div style="background:{bg};border-radius:18px;padding:20px 24px;color:#fff;
 margin:8px 0 16px;box-shadow:0 6px 18px rgba(0,0,0,.25)">
-<div style="font-size:1.1rem;opacity:.95">{icon} 今売ったときの{label}（全部合計）</div>
+<div style="font-size:1.1rem;opacity:.95">損益（合計）</div>
 <div style="font-size:2.8rem;font-weight:800;line-height:1.15">{pl:+,.0f} 円</div>
 <div style="font-size:1.4rem;font-weight:700">{pl_pct:+.2f}%</div>
 <div style="margin-top:12px;font-size:1rem;opacity:.95;line-height:1.7">
-買った金額 {cost:,.0f} 円 → 今の価値 {value:,.0f} 円<br>
-持っている金 {fmt_g(qty)} g
+購入額 {cost:,.0f} 円 → 現在 {value:,.0f} 円<br>
+保有量 {fmt_g(qty)} g
 </div>
 </div>"""
 
 
 def buy_card(r: pd.Series, now: float) -> str:
     c = pl_color(r["損益"])
-    note = '<span style="opacity:.6;font-size:.85rem">（相場から計算）</span>'
+    note = '<span style="opacity:.6;font-size:.85rem">（推定）</span>'
     g_note = note if r["auto"] == "量" else ""
     p_note = note if r["auto"] == "金額" else ""
     return f"""
@@ -372,7 +368,7 @@ padding:12px 16px;margin:8px 0 4px;background:{c}14">
 <span style="color:{c};font-weight:800;font-size:1.4rem">{r['損益']:+,.0f} 円（{r['損益率(%)']:+.2f}%）</span>
 </div>
 <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;margin-top:8px;font-size:1rem">
-<span></span><span style="opacity:.65">買った時</span><span style="opacity:.65">今</span>
+<span></span><span style="opacity:.65">購入時</span><span style="opacity:.65">現在</span>
 <span style="opacity:.65">1gの値段</span><span>{r['購入時単価']:,.0f} 円</span><span>{now:,.0f} 円</span>
 <span style="opacity:.65">金額</span><span>{r['取得額']:,.0f} 円{p_note}</span><span style="color:{c};font-weight:700">{r['評価額']:,.0f} 円</span>
 </div>
@@ -383,22 +379,16 @@ def sim_effect_html(date_str: str, grams: float, cost: float, value: float, nonc
     """もしも計算の演出：カウントアップ → 結果がポンと出る → 絵文字が降る"""
     pl = value - cost
     ratio = value / cost
+    msg = f"{ratio:.2f} 倍"
     if pl >= 0:
         bg = "linear-gradient(135deg,#a16207,#eab308 55%,#fde047)"
         emojis = ["💰", "🪙", "✨", "💴", "🎉", "👑"]
-        if ratio >= 3:
-            msg = f"🎊 大当たり！ なんと {ratio:.1f} 倍 🎊"
-        elif ratio >= 2:
-            msg = f"🎉 すごい！ {ratio:.1f} 倍に増えました"
-        else:
-            msg = f"😊 {ratio:.2f} 倍に増えました"
-        result = f"{pl:+,.0f} 円のもうけ"
+        result = f"{pl:+,.0f} 円"
         drops = 45 if ratio >= 2 else 25
     else:
         bg = "linear-gradient(135deg,#1e3a8a,#3b82f6)"
         emojis = ["💧", "😢", "🍂", "☔"]
-        msg = f"😢 {ratio:.2f} 倍に減ってしまいました"
-        result = f"{pl:,.0f} 円の損"
+        result = f"{pl:,.0f} 円"
         drops = 20
     return f"""<!-- run {nonce} -->
 <style>
@@ -417,8 +407,8 @@ transition:all .6s cubic-bezier(.2,1.8,.4,1);text-shadow:0 2px 6px rgba(0,0,0,.3
 @keyframes fall{{to{{transform:translateY(380px) rotate(540deg);opacity:.15}}}}
 </style>
 <div class="card" id="card">
-<div class="q">もし <b>{date_str}</b> に<br><b>{fmt_g(grams)} g</b>（{cost:,.0f} 円分）の金を買っていたら…</div>
-<div class="label">今の価値は</div>
+<div class="q"><b>{date_str}</b> に<br><b>{fmt_g(grams)} g</b>（{cost:,.0f} 円）購入した場合</div>
+<div class="label">現在の価値</div>
 <div class="num"><span id="n">{cost:,.0f}</span> 円</div>
 <div class="res" id="res"><div class="a">{result}</div><div class="b">{msg}</div></div>
 </div>
@@ -490,9 +480,7 @@ def read_word(key: str) -> str | None:
     w = st.session_state.get(key, "")
     n = len(normalize_word(w))
     if n < WORD_MIN_LEN:
-        st.session_state["word_dialog"] = (
-            f"合言葉は **{WORD_MIN_LEN}文字以上** にしてください（今は{n}文字です）．\n\n"
-            "空白は文字数に数えません．合言葉はまだ保存されていません．")
+        st.session_state["word_dialog"] = f"{WORD_MIN_LEN}文字以上にしてください（現在{n}文字）．"
         return None
     return w
 
@@ -505,62 +493,58 @@ def open_word():
     try:
         rec = user_lookup(uid)
     except Exception as e:
-        set_db_error("合言葉を確認できませんでした．電波の良いところで，もう一度押してください．", e)
+        set_db_error("通信に失敗しました．もう一度お試しください．", e)
         return
     if rec is None:
-        st.session_state["auth_msg"] = ("その合言葉は見つかりませんでした．入力をもう一度確かめてください．"
-                                        "はじめて使う場合は「この合言葉ではじめる」を押してください．")
+        st.session_state["auth_msg"] = "合言葉が見つかりません．"
         return
     if rec["moved_to"]:
-        st.session_state["auth_msg"] = "この合言葉は変更されています．新しい合言葉を入れてください．"
+        st.session_state["auth_msg"] = "この合言葉は変更済みです．"
         return
     st.session_state["login_word"] = ""
     enter(uid)
-    st.session_state["toast"] = "🔑 記録をよび出しました"
+    st.session_state["toast"] = "記録を読み込みました"
 
 
 def start_word():
-    """「この合言葉ではじめる」：新しい合言葉を登録する"""
+    """「新規登録」：新しい合言葉を登録する"""
     if (w := read_word("login_word")) is None:
         return
     uid = word_to_id(w)
     try:
         if user_lookup(uid) is not None:
-            st.session_state["auth_msg"] = "その合言葉はすでに使われています．別の合言葉にしてください．"
+            st.session_state["auth_msg"] = "この合言葉は使用されています．"
             return
         user_register(uid)
     except Exception as e:
-        set_db_error("合言葉を登録できませんでした．電波の良いところで，もう一度押してください．", e)
+        set_db_error("登録に失敗しました．もう一度お試しください．", e)
         return
     st.session_state["login_word"] = ""
     enter(uid)
     st.session_state["show_onboarding"] = True
-    st.session_state["toast"] = "✅ 新しい合言葉ではじめました"
+    st.session_state["toast"] = "登録しました"
 
 
 def login_screen() -> None:
     st.title("金の値段と損益")
     show_pending_messages()
-    st.metric(f"今日の金の値段（1gあたり，{fmt_date(last_date)}時点）", f"{now:,.0f} 円")
-    st.subheader("🔑 合言葉を入れてください")
-    st.caption(f"合言葉は，記録をよび出すための鍵です（{WORD_MIN_LEN}文字以上）．"
-               "全角・半角，大文字・小文字，空白の違いは区別しません．"
-               "ほかの人に知られないものにしてください．")
+    st.metric(f"金価格（1gあたり，{fmt_date(last_date)}）", f"{now:,.0f} 円")
+    st.caption(f"{WORD_MIN_LEN}文字以上．全角・半角，大文字・小文字，空白は区別しません．")
     st.text_input("合言葉", key="login_word", type="password")
     c1, c2 = st.columns(2)
     c1.button("開く", type="primary", use_container_width=True, on_click=open_word)
-    c2.button("この合言葉ではじめる", use_container_width=True, on_click=start_word)
+    c2.button("新規登録", use_container_width=True, on_click=start_word)
     st.stop()
 
 
 # ======================================================================
 # データ読み込み・状態の初期化
 # ======================================================================
-with st.spinner("金の値段を読み込んでいます…（少し時間がかかることがあります）"):
+with st.spinner("読み込み中…"):
     try:
         df = load_prices()
     except Exception as e:
-        show_error("金の値段を読み込めませんでした．少し時間をおいてから，ページを開き直してください．", e)
+        show_error("金価格を取得できませんでした．時間をおいて再読み込みしてください．", e)
         st.stop()
 
 first_date = df.index.min().date()
@@ -571,18 +555,18 @@ now = float(df["jpy_g"].iloc[-1])
 try:
     user = get_user()
 except Exception as e:
-    show_error("合言葉を確認できませんでした．電波の良いところで，ページを開き直してください．", e)
+    show_error("通信に失敗しました．再読み込みしてください．", e)
     st.stop()
 if user is None:
     login_screen()
 
 if st.session_state.get("loaded_user") != user:
-    with st.spinner("記録を読み込んでいます…"):
+    with st.spinner("読み込み中…"):
         try:
             st.session_state["buys"] = db_load(user)
             st.session_state["loaded_user"] = user
         except Exception as e:
-            show_error("記録を読み込めませんでした．電波の良いところで，ページを開き直してください．", e)
+            show_error("記録を読み込めませんでした．再読み込みしてください．", e)
             st.stop()
 
 st.session_state.setdefault("confirm_clear", False)
@@ -593,47 +577,47 @@ st.session_state.setdefault("sim_nonce", 0)
 # ボタンの処理（コールバック）
 # ======================================================================
 def add_record():
-    """「追加する」：保存できたら記録に加えて入力欄を初期状態に戻す"""
+    """「追加」：保存できたら記録に加えて入力欄を初期状態に戻す"""
     rec = make_record(df, st.session_state["in_date"],
                       st.session_state["in_grams"], st.session_state["in_paid"])
     try:
         db_add(user, rec)
     except Exception as e:
-        set_db_error("記録を保存できませんでした．電波の良いところで，もう一度「追加する」を押してください．", e)
+        set_db_error("保存に失敗しました．もう一度お試しください．", e)
         return
     st.session_state["buys"].append(rec)
     st.session_state["in_date"] = None
     st.session_state["in_grams"] = 0.0
     st.session_state["in_paid"] = 0.0
-    st.session_state["toast"] = "✅ 記録を追加しました"
+    st.session_state["toast"] = "追加しました"
 
 
 def delete_one(rid: str):
     try:
         db_delete(user, rid)
     except Exception as e:
-        set_db_error("記録を消せませんでした．電波の良いところで，もう一度押してください．", e)
+        set_db_error("削除に失敗しました．もう一度お試しください．", e)
         return
     st.session_state["buys"] = [r for r in st.session_state["buys"] if r["id"] != rid]
-    st.session_state["toast"] = "🗑 記録を1件消しました"
+    st.session_state["toast"] = "削除しました"
 
 
 def clear_all():
-    """「はい，全部消す」"""
+    """「削除する」（すべて削除）"""
     try:
         db_delete(user)
     except Exception as e:
-        set_db_error("記録を消せませんでした．電波の良いところで，もう一度押してください．", e)
+        set_db_error("削除に失敗しました．もう一度お試しください．", e)
         return
     st.session_state["buys"] = []
     st.session_state["confirm_clear"] = False
     st.session_state["celebrated"] = False
     st.session_state.pop("loaded_file", None)
-    st.session_state["toast"] = "🗑 記録を全部消しました"
+    st.session_state["toast"] = "すべて削除しました"
 
 
 def run_sim():
-    """「計算してみる」：結果を保存し，演出を再生させるために番号を進める"""
+    """「計算」：結果を保存し，演出を再生させるために番号を進める"""
     st.session_state["sim"] = make_record(
         df, st.session_state["sim_date"], st.session_state["sim_grams"], st.session_state["sim_paid"])
     st.session_state["sim_nonce"] += 1
@@ -645,20 +629,20 @@ def change_word():
         return
     new = word_to_id(w)
     if new == user:
-        st.session_state["auth_msg"] = "今の合言葉と同じです．"
+        st.session_state["auth_msg"] = "現在の合言葉と同じです．"
         return
     try:
         if user_lookup(new) is not None:
-            st.session_state["auth_msg"] = "その合言葉はすでに使われています．別の合言葉にしてください．"
+            st.session_state["auth_msg"] = "この合言葉は使用されています．"
             return
         user_rekey(user, new)
     except Exception as e:
-        set_db_error("合言葉を変えられませんでした．電波の良いところで，もう一度押してください．", e)
+        set_db_error("変更に失敗しました．もう一度お試しください．", e)
         return
     st.session_state["new_word"] = ""
     st.query_params["u"] = new
     st.session_state["loaded_user"] = new  # 記録の中身は同じなので読み込み直さない
-    st.session_state["toast"] = "🔑 合言葉を変えました"
+    st.session_state["toast"] = "合言葉を変更しました"
 
 
 def logout():
@@ -678,40 +662,37 @@ if msg := st.session_state.pop("toast", None):
 st.title("金の値段と損益")
 
 if st.session_state.get("show_onboarding"):
-    st.success("📱 はじめての方へ：この画面のまま「ホーム画面に追加」をしてください．"
-               "次からはそのアイコンから開くと，入れた記録がそのまま表示されます．")
-    if st.button("わかった", use_container_width=True):
+    st.success("ホーム画面に追加すると，次回からすぐに開けます．")
+    if st.button("閉じる", use_container_width=True):
         st.session_state["show_onboarding"] = False
         st.rerun()
 
 show_pending_messages()
 
 if not HASH_ID_PATTERN.fullmatch(user):  # 旧方式のランダムID
-    st.info("🔑 この記録にはまだ合言葉がありません．下の「合言葉」から決めておくと，"
-            "別のスマホからでも記録をよび出せます．")
+    st.info("合言葉が未設定です．「合言葉」から設定できます．")
 
-st.metric(f"今日の金の値段（1gあたり，{fmt_date(last_date)}時点）", f"{now:,.0f} 円")
+st.metric(f"金価格（1gあたり，{fmt_date(last_date)}）", f"{now:,.0f} 円")
 
-tab_mine, tab_sim, tab_chart = st.tabs(["📒 わたしの金", "🔮 もしも計算", "📈 値段の移り変わり"])
+tab_mine, tab_sim, tab_chart = st.tabs(["わたしの金", "もしも計算", "値段の推移"])
 
 # ----------------------------------------------------------------------
 # タブ1：わたしの金
 # ----------------------------------------------------------------------
 with tab_mine:
-    st.subheader("買った金を記録する")
-    st.caption("「買った日」と，「買った量」か「支払った金額」のどちらか一方を入れてください．"
-               "もう一方はその日の相場から計算します．")
+    st.subheader("購入を記録")
+    st.caption("量か金額の片方だけでも入力できます（もう片方は相場で計算）．")
 
-    d = st.date_input("買った日", value=None, min_value=DATE_INPUT_MIN, max_value=DATE_INPUT_MAX,
+    d = st.date_input("購入日", value=None, min_value=DATE_INPUT_MIN, max_value=DATE_INPUT_MAX,
                       format="YYYY/MM/DD", key="in_date")
     d_ok = check_date(d, "in_date")
-    g = st.number_input("買った量（g）", min_value=0.0, step=1.0, value=0.0, key="in_grams")
-    p = st.number_input("支払った金額（円・合計）", min_value=0.0, step=1000.0, value=0.0, key="in_paid")
+    g = st.number_input("量（g）", min_value=0.0, step=1.0, value=0.0, key="in_grams")
+    p = st.number_input("金額（円）", min_value=0.0, step=1000.0, value=0.0, key="in_paid")
 
     has_g, has_p = amounts_entered(g, p)
     if d_ok:
-        show_preview(df, d, g, p, "記録します")
-    st.button("追加する", type="primary", use_container_width=True,
+        show_preview(df, d, g, p)
+    st.button("追加", type="primary", use_container_width=True,
               disabled=not (d_ok and (has_g or has_p)), on_click=add_record)
 
     records = st.session_state["buys"]
@@ -729,55 +710,51 @@ with tab_mine:
             st.session_state["celebrated"] = True
 
         # ---- 買った分ごとの損益 ----
-        st.subheader("買った分ごとの損益")
+        st.subheader("購入ごとの損益")
         for _, r in buys.iterrows():
             st.html(buy_card(r, now))
-            st.button("🗑 この記録を消す", key=f"del_{r['id']}", on_click=delete_one, args=(r["id"],))
+            st.button("削除", key=f"del_{r['id']}", on_click=delete_one, args=(r["id"],))
 
         # ---- 全部消す（確認つき） ----
         st.divider()
         if not st.session_state["confirm_clear"]:
-            if st.button("🗑 全部の記録を消す", use_container_width=True):
+            if st.button("すべて削除", use_container_width=True):
                 st.session_state["confirm_clear"] = True
                 st.rerun()
         else:
-            st.warning("本当に全部の記録を消しますか？ 消した記録は元に戻せません．"
-                       "残しておきたい場合は，先に下の「記録をファイルに保存」を押してください．")
+            st.warning("すべての記録を削除します．元に戻せません．")
             c1, c2 = st.columns(2)
-            c1.button("はい，全部消す", type="primary", use_container_width=True, on_click=clear_all)
-            if c2.button("やめる", use_container_width=True):
+            c1.button("削除する", type="primary", use_container_width=True, on_click=clear_all)
+            if c2.button("キャンセル", use_container_width=True):
                 st.session_state["confirm_clear"] = False
                 st.rerun()
 
         # ---- 保有資産の推移 ----
-        st.subheader("買った金額と今の価値の移り変わり")
+        st.subheader("評価額の推移")
         s = buys.groupby("購入日")[["数量(g)", "取得額"]].sum()
         s = s.reindex(df.index.union(s.index), fill_value=0).cumsum().reindex(df.index)
         st.plotly_chart(value_chart(df, buys["購入日"].min(), s["数量(g)"], s["取得額"]),
                         use_container_width=True, config=CHART_CONFIG)
     else:
-        st.info("上の欄に入力して「追加する」を押すと，もうけ・損が表示されます．")
+        st.info("記録がありません．")
 
     # ---- 合言葉 ----
-    with st.expander("🔑 合言葉（記録をよび出す鍵）"):
-        st.caption("合言葉を変えると，今までの記録は新しい合言葉に引き継がれます．"
-                   "ホーム画面のアイコンはそのまま使えます．")
+    with st.expander("合言葉"):
+        st.caption("変更しても記録は引き継がれます．")
         st.text_input("新しい合言葉", key="new_word", type="password")
-        st.button("合言葉を変える", use_container_width=True, on_click=change_word)
+        st.button("変更", use_container_width=True, on_click=change_word)
         st.divider()
-        st.caption("別の合言葉の記録を見たいときは，いったん合言葉の入力画面にもどってください．")
-        st.button("合言葉の入力画面にもどる", use_container_width=True, on_click=logout)
+        st.button("別の合言葉で開く", use_container_width=True, on_click=logout)
 
     # ---- 記録の保存・読み込み（予備） ----
-    with st.expander("記録のファイル保存・読み込み（予備）"):
-        st.caption("記録は自動で保存されています．念のため手元にも残したいときに使ってください．"
-                   "ファイルを読み込むと，今の記録はファイルの内容に置き換わります．")
+    with st.expander("バックアップ"):
+        st.caption("読み込むと現在の記録は上書きされます．")
         if has_buys:
             out = pd.DataFrame(records)[["date", "grams", "paid", "auto"]].rename(columns={
                 "date": "購入日", "grams": "数量(g)", "paid": "支払額(円)", "auto": "自動計算"})
-            st.download_button("記録をファイルに保存", out.to_csv(index=False).encode("utf-8-sig"),
+            st.download_button("CSVで保存", out.to_csv(index=False).encode("utf-8-sig"),
                                "gold_buys.csv", use_container_width=True)
-        uploaded = st.file_uploader("保存したファイルを読み込む", type="csv")
+        uploaded = st.file_uploader("CSVを読み込む", type="csv")
         if uploaded is not None and st.session_state.get("loaded_file") != (uploaded.name, uploaded.size):
             csv = pd.read_csv(uploaded)
             grams = csv["数量(g)"] if "数量(g)" in csv.columns else pd.Series([None] * len(csv))
@@ -800,23 +777,21 @@ with tab_mine:
             try:
                 db_replace(user, new_records)
             except Exception as e:
-                set_db_error("ファイルの内容を保存できませんでした．電波の良いところで，もう一度読み込んでください．", e)
+                set_db_error("保存に失敗しました．もう一度読み込んでください．", e)
                 st.session_state.pop("loaded_file", None)
                 st.rerun()
             st.session_state["buys"] = new_records
-            st.session_state["toast"] = (f"📂 {len(new_records)}件の記録を読み込みました"
-                                         + (f"（計算できない日付の{skipped}件は飛ばしました）" if skipped else ""))
+            st.session_state["toast"] = (f"{len(new_records)}件読み込みました"
+                                         + (f"（範囲外の日付{skipped}件を除外）" if skipped else ""))
             st.rerun()
 
 # ----------------------------------------------------------------------
 # タブ2：もしも計算
 # ----------------------------------------------------------------------
 with tab_sim:
-    st.subheader("🔮 もしこの日にこれだけ買っていたら？")
-    st.caption("日付と，「量」か「金額」のどちらか一方を入れて「計算してみる」を押してください．"
-               "ここで計算した内容は記録には残りません．")
+    st.caption("記録には保存されません．")
 
-    sd = st.date_input("買ったことにする日", value=None, min_value=DATE_INPUT_MIN,
+    sd = st.date_input("購入日", value=None, min_value=DATE_INPUT_MIN,
                        max_value=DATE_INPUT_MAX, format="YYYY/MM/DD", key="sim_date")
     sd_ok = check_date(sd, "sim_date")
     sg = st.number_input("量（g）", min_value=0.0, step=1.0, value=0.0, key="sim_grams")
@@ -824,8 +799,8 @@ with tab_sim:
 
     s_has_g, s_has_p = amounts_entered(sg, sp)
     if sd_ok:
-        show_preview(df, sd, sg, sp, "計算します")
-    st.button("✨ 計算してみる", type="primary", use_container_width=True,
+        show_preview(df, sd, sg, sp)
+    st.button("計算", type="primary", use_container_width=True,
               disabled=not (sd_ok and (s_has_g or s_has_p)), on_click=run_sim)
 
     sim = st.session_state.get("sim")
@@ -845,7 +820,7 @@ with tab_sim:
             elif sim_value < sim_cost:
                 st.snow()
 
-        st.markdown(f"**その後の価値の移り変わり**（{date_str} 〜 今日）")
+        st.markdown(f"**評価額の推移**（{date_str}〜）")
         sim_start = pd.Timestamp(sim["date"])
         grams_cum = pd.Series(sim["grams"], index=df.index).where(df.index >= sim_start, 0)
         cost_cum = pd.Series(sim_cost, index=df.index).where(df.index >= sim_start, 0)
@@ -856,9 +831,8 @@ with tab_sim:
 # タブ3：値段の移り変わり
 # ----------------------------------------------------------------------
 with tab_chart:
-    st.subheader("金の値段の移り変わり（1gあたり）")
-    st.caption("グラフを指でなぞると，その日の値段が表示されます．")
-    period = st.segmented_control("表示する期間", list(PERIODS), default="全期間", key="period")
+    st.subheader("金価格の推移（1gあたり）")
+    period = st.segmented_control("期間", list(PERIODS), default="全期間", key="period")
     if period is None:
         period = "全期間"
 
